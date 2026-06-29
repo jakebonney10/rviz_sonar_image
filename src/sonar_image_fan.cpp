@@ -65,19 +65,29 @@ void SonarImageFan::setMessage(const marine_acoustic_msgs::msg::RawSonarImage::C
 
   // beam edge at each end and all the beam centers
   std::vector<AnglesTexture> angles;
+  // When the sonar doesn't report rx beamwidths (e.g. Gemini), extend each fan
+  // edge by half the mean beam spacing. The previous fallback of 0.5 rad (~28.6 deg)
+  // smeared the outermost beams far past the real aperture -- inflating a 120 deg
+  // sector to ~177 deg and streaking the edge beam across ~28 deg on each side.
+  float edge_pad = 0.0f;
+  if(msg->rx_angles.size() > 1)
+    edge_pad = std::abs(msg->rx_angles.back()-msg->rx_angles.front())
+               / float(msg->rx_angles.size()-1) / 2.0f;
+
   AnglesTexture at;
   if(msg->ping_info.rx_beamwidths.empty())
-    at.y_angle = msg->rx_angles.front()-0.5;
+    at.y_angle = msg->rx_angles.front()-edge_pad;
   else
     at.y_angle = msg->rx_angles.front()-msg->ping_info.rx_beamwidths.front();
-  at.x_angle = msg->tx_angles.front();
+  // Some sonars (e.g. Gemini) report no transmit angles; treat as a planar fan (0).
+  at.x_angle = msg->tx_angles.empty() ? 0.0f : msg->tx_angles.front();
   at.texture_coordinate = 0.0;
   angles.push_back(at);
   for(int i = 0; i < msg->image.beam_count; i+= 10)
   {
     AnglesTexture at;
     at.y_angle = msg->rx_angles[i];
-    at.x_angle = msg->tx_angles[i];
+    at.x_angle = (i < static_cast<int>(msg->tx_angles.size())) ? msg->tx_angles[i] : 0.0f;
     if(msg->image.beam_count > 1)
       at.texture_coordinate = i/float(msg->image.beam_count-1);
     else
@@ -85,10 +95,10 @@ void SonarImageFan::setMessage(const marine_acoustic_msgs::msg::RawSonarImage::C
     angles.push_back(at);
   }
   if(msg->ping_info.rx_beamwidths.empty())
-    at.y_angle = msg->rx_angles.back()+0.5;
+    at.y_angle = msg->rx_angles.back()+edge_pad;
   else
     at.y_angle = msg->rx_angles.back()+msg->ping_info.rx_beamwidths.back();
-  at.x_angle = msg->tx_angles.back();
+  at.x_angle = msg->tx_angles.empty() ? 0.0f : msg->tx_angles.back();
   at.texture_coordinate = 1.0;
   angles.push_back(at);
 
@@ -145,6 +155,21 @@ void SonarImageFan::setMessage(const marine_acoustic_msgs::msg::RawSonarImage::C
 
   switch(msg->image.dtype)
   {
+    case marine_acoustic_msgs::msg::SonarImageData::DTYPE_UINT8:
+    {
+      const uint8_t* sonar_data = reinterpret_cast<const uint8_t*>(msg->image.data.data());
+      for (uint32_t i = start_row*image->width; i < end_row*image->width; i++)
+      {
+        minimum_data_value_ = std::min(minimum_data_value_, float(sonar_data[i]));
+        maximum_data_value_ = std::max(maximum_data_value_, float(sonar_data[i]));
+        auto c = color_map_->lookup(sonar_data[i]);
+        image->data.push_back(c.r*255);
+        image->data.push_back(c.g*255);
+        image->data.push_back(c.b*255);
+        image->data.push_back(c.a*255);
+      }
+      break;
+    }
     case marine_acoustic_msgs::msg::SonarImageData::DTYPE_UINT16:
     {
       const uint16_t* sonar_data = reinterpret_cast<const uint16_t*>(msg->image.data.data());

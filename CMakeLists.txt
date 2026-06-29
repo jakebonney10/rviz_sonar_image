@@ -30,6 +30,7 @@ qt5_wrap_cpp(MOC_FILES
 
 add_library(${PROJECT_NAME}
   src/color_map.cpp
+  src/mesh_shape.cpp
   src/projected_sonar_image_curtain.cpp
   src/projected_sonar_image_display.cpp
   src/projected_sonar_image_fan.cpp
