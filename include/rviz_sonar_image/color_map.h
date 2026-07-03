@@ -1,7 +1,7 @@
 #ifndef RVIZ_SONAR_IMAGE_COLOR_MAP_H
 #define RVIZ_SONAR_IMAGE_COLOR_MAP_H
 
-#include <OGRE/OgreColourValue.h>
+#include <OgreColourValue.h>
 
 #include <marine_colormap/palette.hpp>
 #include <marine_colormap/transfer.hpp>
